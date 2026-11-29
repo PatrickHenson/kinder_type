@@ -1,7 +1,7 @@
 // Kinder Type — browser port of game.py. Static: no server logic, speech is pre-rendered mp3.
 "use strict";
 
-const SCREEN_W = 900, MAIN_H = 700, KEYBOARD_H = 250;
+const SCREEN_W = 900, MAIN_H = 700, KEYBOARD_H = 330;   // taller than the keys so the ghost hands' palms fit below
 const MUSIC_VOLUME = 0.28, SFX_VOLUME = 0.8;
 const TARGET = "#3ee253", TEXT = "#b4b4c8", LASER = "#ff3c3c", HUD = "#78dc8c", OVER = "#ff5050";
 const BLINK = "#ff2828", WHITE = "#ffffff", INERT_OUT = "#505064", INERT_LET = "#5f5f73";
@@ -25,6 +25,24 @@ const KEYBOARD_ROWS = [
   [["Ctrl",1.25],["Win",1.25],["Alt",1.25],["Space",7.5],["Alt",1.25],["Fn",1.25],["Ctrl",1.25]],
 ];
 const ROW_UNITS = 15;
+const KEY_PITCH = 50, KEY_H = 38, KEY_GAP = 4;
+
+// Key rectangles, shared by the keyboard drawing and the ghost hands.
+const KEY_RECTS = KEYBOARD_ROWS.flatMap((row, ri) => {
+  const y = MAIN_H + 14 + ri * (KEY_H + KEY_GAP);
+  let x = (SCREEN_W - (ROW_UNITS * KEY_PITCH - KEY_GAP)) / 2;
+  return row.map(([label, units]) => {
+    const rect = { label, x, y, w: units * KEY_PITCH - KEY_GAP, h: KEY_H };
+    x += rect.w + KEY_GAP;
+    return rect;
+  });
+});
+const KEY_CENTRES = {};
+for (const r of KEY_RECTS) {
+  const ch = r.label === "Space" ? " " : r.label.length === 1 ? r.label.toLowerCase() : null;
+  if (ch) KEY_CENTRES[ch] = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+}
+GhostHands.setLayout(KEY_CENTRES, MAIN_H, KEYBOARD_H, SCREEN_W);
 
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -306,23 +324,18 @@ function drawKeyboard() {
   ctx.fillStyle = "#000"; ctx.fillRect(0, MAIN_H, SCREEN_W, KEYBOARD_H);
   const next = g.target ? g.target.text[g.target.typed] : null;
   const blinkOn = Math.floor(performance.now() / BLINK_PERIOD_MS) % 2 === 0;
-  const pitch = 50, keyH = 38, gap = 4, startX = (SCREEN_W - (ROW_UNITS * pitch - gap)) / 2;
-  KEYBOARD_ROWS.forEach((row, ri) => {
-    const y = MAIN_H + 14 + ri * (keyH + gap);
-    let x = startX;
-    for (const [label, units] of row) {
-      const kw = units * pitch - gap;
-      const isLetter = label.length === 1 && /[A-Z]/.test(label);
-      let out, let_;
-      if (isLetter && label.toLowerCase() === next) out = let_ = blinkOn ? BLINK : WHITE;
-      else if (isLetter) out = let_ = WHITE;
-      else { out = INERT_OUT; let_ = INERT_LET; }
-      ctx.strokeStyle = out; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(x, y, kw, keyH, 5); ctx.stroke();
-      text(label, x + kw / 2, y + keyH / 2, 18, let_, "center");
-      x += kw + gap;
-    }
-  });
+  for (const { label, x, y, w, h } of KEY_RECTS) {
+    const isLetter = label.length === 1 && /[A-Z]/.test(label);
+    let out, let_;
+    if (isLetter && label.toLowerCase() === next) out = let_ = blinkOn ? BLINK : WHITE;
+    else if (isLetter) out = let_ = WHITE;
+    else { out = INERT_OUT; let_ = INERT_LET; }
+    ctx.strokeStyle = out; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 5); ctx.stroke();
+    text(label, x + w / 2, y + h / 2, 18, let_, "center");
+  }
+  GhostHands.draw(ctx, next, frameDt, BLINK);
+  if (next) text(GhostHands.hint(next), SCREEN_W / 2, MAIN_H - 18, 20, TEXT, "center");
 }
 
 // ---------------------------------------------------------------- input / loop
@@ -344,9 +357,10 @@ window.addEventListener("keydown", e => {
 });
 
 let last = performance.now();
+let frameDt = 0;              // seconds since the previous frame, for hand animation
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  update(dt); draw();
+  frameDt = dt; update(dt); draw();
   requestAnimationFrame(frame);
 }
 

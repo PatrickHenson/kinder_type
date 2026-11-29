@@ -78,6 +78,9 @@ listed in `NOTICE`.
 
 ## Browser version
 
+Beginner Mode in the browser version also shows ghost hands over the keyboard, highlighting
+which finger presses the next key (`web/hands.js`).
+
 `web/` is a static HTML5 port (play it at `http://games.home.arpa/kinder_type/` on the home lab).
 Generate its audio and word list with `.venv/bin/python build_web.py` (needs ffmpeg); the
 generated files are git-ignored. Deployment is handled by `home_lab/games/deploy.sh`.
