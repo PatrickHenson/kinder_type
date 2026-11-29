@@ -1,37 +1,45 @@
-// "Learn to Type" curriculum: home row, then top row, then bottom row, a few new keys at a time.
+// "Learn to Type" curriculum for kindergarten: home row, then top row, then bottom row.
+// Each pair of keys is first practised on its own, then mixed with everything learned before.
 // Lesson ids are saved in player progress, so don't rename them.
 "use strict";
 
 const Lessons = (() => {
   const UNITS = ["Home Row", "Top Row", "Bottom Row"];
+  const VERSION = 2;          // bump when build() changes, to discard half-finished runs
   const list = [];
   let learned = "";
-  function lesson(unit, id, title, keys) {
+  function add(unit, id, title, type, keys) {
+    list.push({ unit, id, title, type, newKeys: keys.split(""), learned: learned.split("") });
+  }
+  // The two new keys alone, followed (once something came before) by a mix with earlier keys.
+  function pair(unit, id, keys, mix = true) {
+    const name = keys.toUpperCase().split("");
+    const hadEarlier = learned.length > 0;
     learned += keys;
-    list.push({ unit, id, title, newKeys: keys.split(""), learned: learned.split(""), review: false });
+    list.push({ unit, id, title: name.join(" and "), type: "intro", newKeys: keys.split(""), learned: keys.split("") });
+    if (mix && hadEarlier) add(unit, id + "-mix", name.join(" ") + " Mix", "mix", keys);
   }
-  function review(unit, id, title, keys) {
-    list.push({ unit, id, title, newKeys: keys.split(""), learned: learned.split(""), review: true });
-  }
+  // The last pair of each row goes straight into the row review, which is its mix.
+  const review = (unit, id, title, keys) => add(unit, id, title, "review", keys);
 
-  lesson(0, "home-fj", "F and J", "fj");
-  lesson(0, "home-dk", "D and K", "dk");
-  lesson(0, "home-sl", "S and L", "sl");
-  lesson(0, "home-a", "A and ;", "a;");
-  lesson(0, "home-gh", "G and H", "gh");
-  review(0, "home-review", "Review", "asdfghjkl");
-  lesson(1, "top-ru", "R and U", "ru");
-  lesson(1, "top-ei", "E and I", "ei");
-  lesson(1, "top-wo", "W and O", "wo");
-  lesson(1, "top-qp", "Q and P", "qp");
-  lesson(1, "top-ty", "T and Y", "ty");
-  review(1, "top-review", "Review", "qwertyuiop");
-  lesson(2, "bottom-vm", "V and M", "vm");
-  lesson(2, "bottom-c", "C and ,", "c,");
-  lesson(2, "bottom-x", "X and .", "x.");
-  lesson(2, "bottom-z", "Z and /", "z/");
-  lesson(2, "bottom-bn", "B and N", "bn");
-  review(2, "bottom-review", "Review", "zxcvbnm");
+  pair(0, "home-fj", "fj");
+  pair(0, "home-dk", "dk");
+  pair(0, "home-sl", "sl");
+  pair(0, "home-a", "a;");
+  pair(0, "home-gh", "gh", false);
+  review(0, "home-review", "Home Review", "asdfghjkl");
+  pair(1, "top-ru", "ru");
+  pair(1, "top-ei", "ei");
+  pair(1, "top-wo", "wo");
+  pair(1, "top-qp", "qp");
+  pair(1, "top-ty", "ty", false);
+  review(1, "top-review", "Top Review", "qwertyuiop");
+  pair(2, "bottom-vm", "vm");
+  pair(2, "bottom-c", "c,");
+  pair(2, "bottom-x", "x.");
+  pair(2, "bottom-z", "z/");
+  pair(2, "bottom-bn", "bn", false);
+  review(2, "bottom-review", "Bottom Review", "zxcvbnm");
   review(2, "all-review", "All Letters", "abcdefghijklmnopqrstuvwxyz");
 
   const rand = a => a[Math.floor(Math.random() * a.length)];
@@ -42,38 +50,51 @@ const Lessons = (() => {
     }
     return a;
   }
-
-  // A short drill such as "fjjf": at least one new key, the rest from everything learned.
+  // Random picks with no key three times in a row.
+  function singles(keys, count) {
+    const out = [];
+    while (out.length < count) {
+      const k = rand(keys), n = out.length;
+      if (!(n > 1 && out[n - 1] === k && out[n - 2] === k)) out.push(k);
+    }
+    return out;
+  }
+  // A 2-3 key drill such as "fdj": at least one new key, the rest from everything learned.
   function group(l) {
-    const len = 3 + Math.floor(Math.random() * 2);
+    const len = 2 + Math.floor(Math.random() * 2);
     const chars = [rand(l.newKeys)];
-    while (chars.length < len) chars.push(rand(Math.random() < 0.6 ? l.newKeys : l.learned));
+    while (chars.length < len) chars.push(rand(l.learned));
     return shuffle(chars).join("");
   }
 
-  // One run of a lesson: single keys, then letter groups, then real words where possible.
-  // Each item is {text, kind: "key" | "group" | "word"}.
+  // One run of a lesson. Each item is {text, kind: "key" | "group" | "word"}.
   function build(l, allWords) {
     const items = [];
-    const add = (text, kind) => items.push({ text, kind });
-    if (!l.review) {
-      for (const k of l.newKeys) for (let i = 0; i < 3; i++) add(k, "key");
-      let prev = "";
-      for (let i = 0, run = 0; i < 10; i++) {
-        let k = rand(l.newKeys);
-        run = k === prev ? run + 1 : 0;
-        if (run >= 2) { k = l.newKeys.find(x => x !== prev); run = 0; }
-        add(k, "key"); prev = k;
-      }
+    const push = (kind, texts) => texts.forEach(text => items.push({ text, kind }));
+
+    if (l.type === "intro") {   // 16 items using only the two new keys
+      const [a, b] = l.newKeys;
+      push("key", [a, a, a, b, b, b]);
+      push("key", singles(l.newKeys, 6));
+      push("group", shuffle([a + b, b + a, a + a, b + b]));
+      return items;
     }
-    const usable = allWords.filter(w =>
+
+    if (l.type === "mix") {     // the new keys twice each, plus four earlier ones
+      const earlier = l.learned.filter(k => !l.newKeys.includes(k));
+      push("key", shuffle([...l.newKeys, ...l.newKeys, ...shuffle(earlier).slice(0, 4)]));
+    } else {
+      push("key", shuffle([...l.newKeys]).slice(0, 8));
+    }
+    const longest = l.id === "all-review" ? 5 : 4;   // keep words short for beginners
+    const usable = allWords.filter(w => w.length <= longest &&
       [...w].every(c => l.learned.includes(c)) && l.newKeys.some(k => w.includes(k)));
-    const words = shuffle(usable).slice(0, l.review ? 15 : 10);
-    const groups = (l.review ? 20 : 16) - words.length;
-    for (let i = 0; i < Math.max(6, groups); i++) add(group(l), "group");
-    for (const w of words) add(w, "word");
+    const words = shuffle(usable).slice(0, l.type === "review" ? 6 : 4);
+    const total = l.type === "review" ? 20 : 18;
+    push("group", Array.from({ length: total - items.length - words.length }, () => group(l)));
+    push("word", words);
     return items;
   }
 
-  return { UNITS, list, build };
+  return { UNITS, VERSION, list, build };
 })();

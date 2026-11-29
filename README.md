@@ -82,14 +82,14 @@ listed in `NOTICE`.
 
 | Menu key | Mode |
 |---|---|
-| `1` | **Learn to Type** — 19 lessons: home row, top row, bottom row, a few keys at a time, then reviews. Finishing a lesson unlocks the next; finished lessons can be replayed (`web/lessons.js`). |
+| `1` | **Learn to Type** — 30 kindergarten-paced lessons: home row, top row, bottom row. Each key pair is practised alone, then mixed with earlier keys. Any lesson can be picked (`web/lessons.js`). |
 | `2` | **Word Challenge** — the desktop version's Beginner Mode. |
 | `3` | **Challenge Mode** — the desktop version's Normal Mode (falling words). |
 
 Learn to Type and Word Challenge show ghost hands over the keyboard, highlighting which finger
 presses the next key (`web/hands.js`).
 
-Each player has their own lesson progress (including a half-finished lesson) and best scores,
+Each player has their own lesson scores (including a half-finished lesson) and best scores,
 saved in the browser's `localStorage` (`web/storage.js`). Progress stays in that one browser on
 that one computer and address; clearing site data erases it.
 

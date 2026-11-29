@@ -178,13 +178,12 @@ function choosePlayer(p) {
 
 // ---------------------------------------------------------------- lessons
 const isDone = i => Boolean(player.lessons[Lessons.list[i].id]);
-const isUnlocked = i => i === 0 || isDone(i) || isDone(i - 1);
 
 function showLessons(select) {
   setHeight(MAIN_H); state = "lessons"; mode = null;
   if (select === undefined) {   // continue where the player left off
-    const next = Lessons.list.findIndex((_, i) => !isDone(i));
-    select = next < 0 ? Lessons.list.length - 1 : next;
+    const last = Lessons.list.findIndex(l => l.id === player.lastLesson);
+    select = last < 0 ? 0 : isDone(last) ? Math.min(last + 1, Lessons.list.length - 1) : last;
   }
   ui.lessonIdx = select;
 }
@@ -193,10 +192,11 @@ function startLesson(i) {
   begin("lesson");
   g.lesson = lesson; ui.lessonIdx = i;
   let run = player.resume[lesson.id];
-  if (!run || run.index >= run.items.length) {
-    run = { items: Lessons.build(lesson, allWords), index: 0, hits: 0, misses: 0 };
-    player.resume[lesson.id] = run; Store.save();
+  if (!run || run.version !== Lessons.VERSION || run.index >= run.items.length) {
+    run = { version: Lessons.VERSION, items: Lessons.build(lesson, allWords), index: 0, hits: 0, misses: 0 };
+    player.resume[lesson.id] = run;
   }
+  player.lastLesson = lesson.id; Store.save();
   g.run = run;
   spawnLessonTarget();
 }
@@ -398,22 +398,22 @@ function drawMenu() {
 }
 // Lesson tiles: one column per keyboard row; the final all-letters review spans the bottom.
 function drawLessons() {
-  text("Learn to Type — " + player.name, SCREEN_W / 2, 60, 36, TARGET, "center");
+  text("Learn to Type — " + player.name, SCREEN_W / 2, 45, 36, TARGET, "center");
   const count = [0, 0, 0];
-  Lessons.UNITS.forEach((name, u) => text(name, 160 + u * 290, 125, 24, HUD, "center"));
+  Lessons.UNITS.forEach((name, u) => text(name, 160 + u * 290, 98, 24, HUD, "center"));
   Lessons.list.forEach((l, i) => {
     const last = i === Lessons.list.length - 1;
-    const row = last ? 6 : count[l.unit]++;
-    const w = last ? 840 : 260, x = last ? 30 : 30 + l.unit * 290, y = 155 + row * 68 + (last ? 8 : 0);
-    const selected = i === ui.lessonIdx, done = isDone(i), open = isUnlocked(i);
-    const color = selected ? TARGET : done ? HUD : open ? TEXT : INERT_OUT;
-    box(x, y, w, 56, color, selected ? 4 : 2);
-    text((i + 1) + ". " + l.title, x + w / 2, y + 19, 20, color, "center", selected);
+    const row = last ? 10 : count[l.unit]++;
+    const w = last ? 840 : 260, x = last ? 30 : 30 + l.unit * 290, y = 116 + row * 48 + (last ? 6 : 0);
+    const selected = i === ui.lessonIdx, done = isDone(i);
+    const color = selected ? TARGET : done ? HUD : TEXT;
+    box(x, y, w, 44, color, selected ? 4 : done ? 2 : 1);
     const resume = player.resume[l.id];
-    const status = !open ? "locked"
-      : resume && resume.index > 0 ? "continue " + resume.index + "/" + resume.items.length
-      : done ? "done • best " + player.lessons[l.id].bestAccuracy + "%" : "ready";
-    text(status, x + w / 2, y + 41, 15, color, "center");
+    const status = resume && resume.version === Lessons.VERSION && resume.index > 0
+      ? "continue " + resume.index + "/" + resume.items.length
+      : done ? "best score " + player.lessons[l.id].bestAccuracy + "%" : "";
+    text((i + 1) + ". " + l.title, x + w / 2, y + (status ? 15 : 22), 18, color, "center", selected);
+    if (status) text(status, x + w / 2, y + 33, 13, color, "center");
   });
   footer("Arrows to choose, Enter to start, Esc for menu");
 }
@@ -421,11 +421,10 @@ function drawLessonDone() {
   const l = Lessons.list[ui.lessonIdx], last = ui.lessonIdx === Lessons.list.length - 1;
   text("Lesson complete!", SCREEN_W / 2, 180, 56, TARGET, "center");
   text((ui.lessonIdx + 1) + ". " + Lessons.UNITS[l.unit] + ": " + l.title, SCREEN_W / 2, 260, 26, TEXT, "center");
-  text("Accuracy: " + ui.result.accuracy + "%", SCREEN_W / 2, 340, 36, HUD, "center");
-  text("Best: " + ui.result.best + "%", SCREEN_W / 2, 390, 24, TEXT, "center");
-  if (!last) text("Enter — next lesson", SCREEN_W / 2, 480, 26, WHITE, "center");
-  text("R — play it again", SCREEN_W / 2, 525, 26, TEXT, "center");
-  text("Esc — lesson list", SCREEN_W / 2, 570, 26, TEXT, "center");
+  text("Score: " + ui.result.accuracy + "%", SCREEN_W / 2, 340, 36, HUD, "center");
+  text("Best score: " + ui.result.best + "%", SCREEN_W / 2, 390, 24, TEXT, "center");
+  if (!last) text("Enter — next lesson", SCREEN_W / 2, 490, 26, WHITE, "center");
+  text("Esc — lesson menu", SCREEN_W / 2, 540, 26, TEXT, "center");
 }
 function drawShip() {
   const R = SHIP_RADIUS, pts = [[0, -R], [-R * .7, R * .8], [-R * .25, R * .35], [R * .25, R * .35], [R * .7, R * .8]];
@@ -530,15 +529,21 @@ function playersKey(key) {
   } else if ((key === "Delete" || key === "Backspace") && ui.playerIdx < players.length) ui.confirmDelete = true;
 }
 function lessonsKey(key) {
-  const n = Lessons.list.length, last = n - 1;
-  let i = ui.lessonIdx;
+  const i = ui.lessonIdx, last = Lessons.list.length - 1;
   if (key === "Escape") return goMenu();
-  if (key === "Enter") { if (isUnlocked(i)) startLesson(i); return; }
-  if (key === "ArrowUp") i--;
-  else if (key === "ArrowDown") i++;
-  else if (key === "ArrowLeft") i -= 6;
-  else if (key === "ArrowRight") i = i === last ? i : Math.min(i + 6, last - 1);
-  ui.lessonIdx = Math.max(0, Math.min(last, i));
+  if (key === "Enter") return startLesson(i);
+  let to = i;
+  if (key === "ArrowUp") to = i - 1;
+  else if (key === "ArrowDown") to = i + 1;
+  else if ((key === "ArrowLeft" || key === "ArrowRight") && i !== last) {
+    // same row in the neighbouring column (columns differ in length)
+    const columns = Lessons.UNITS.map((_, u) =>
+      Lessons.list.map((l, n) => n).filter(n => n !== last && Lessons.list[n].unit === u));
+    const u = Lessons.list[i].unit, row = columns[u].indexOf(i);
+    const column = columns[u + (key === "ArrowLeft" ? -1 : 1)];
+    if (column) to = column[Math.min(row, column.length - 1)];
+  }
+  ui.lessonIdx = Math.max(0, Math.min(last, to));
 }
 
 window.addEventListener("keydown", e => {
@@ -562,7 +567,6 @@ window.addEventListener("keydown", e => {
   if (state === "lessonDone") {
     if (e.repeat) return;
     if (e.key === "Enter" && ui.lessonIdx < Lessons.list.length - 1) startLesson(ui.lessonIdx + 1);
-    else if (k === "r") startLesson(ui.lessonIdx);
     else if (e.key === "Escape") showLessons();
     return;
   }
