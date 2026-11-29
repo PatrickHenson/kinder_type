@@ -26,7 +26,13 @@ Weak-copyleft dependency:
 Strong-copyleft dependency (used as an external tool only):
   - piper-tts (the `piper` CLI)   GPL-3.0-or-later
     This project does NOT import piper-tts as a Python library. It is
-    invoked as a separate subprocess (see SpeechEngine in game.py), with
-    text piped in and a WAV file read back out. Running an independent
-    GPL-licensed executable as a subprocess is aggregation, not linking,
-    and does not extend GPL terms to this project's own code.
+    invoked as a separate subprocess, with text piped in and WAV files read
+    back out: by the desktop game while it runs (SpeechEngine in game.py)
+    and by build_web.py when generating the browser version's speech.
+    Running an independent GPL-licensed executable as a subprocess is
+    aggregation, not linking, and does not extend GPL terms to this
+    project's own code. The browser version ships only the generated audio,
+    no Piper code.
+
+Build-time tool for the browser version (a separate program, not distributed):
+  - ffmpeg             encodes the generated speech as MP3

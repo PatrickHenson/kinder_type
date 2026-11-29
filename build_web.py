@@ -7,22 +7,21 @@ Build the browser version's generated assets into web/ (run with the project ven
     web/audio/welcome.mp3, lesson_complete.mp3
     web/sfx/*.wav      laser / fail / music loop, copied from sounds/
 
-Piper is only used here, offline; the shipped site contains just the audio.
-Requires ffmpeg on PATH. Existing word clips are skipped, so reruns only add new words (phrases are always rebuilt).
+Piper (GPL-3.0) is run as a separate program and never imported; the shipped site contains just
+the audio. Requires ffmpeg on PATH. Existing word clips are skipped, so reruns only add new words (phrases are always rebuilt).
 """
 import ast
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
-import wave
-
-from piper import PiperVoice
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(ROOT, "web")
 VOICE = os.path.join(ROOT, "voices", "en_US-amy-medium.onnx")
+PIPER = os.path.join(os.path.dirname(sys.executable), "piper")
 # "Kinnder" is deliberate: it makes the voice pronounce "Kinder" correctly. Screens say "Kinder".
 PHRASES = {
     "welcome": "Welcome to Kinnder Type. Who is playing?",
@@ -43,6 +42,19 @@ def to_mp3(src, dst, bitrate="40k"):
                     "-codec:a", "libmp3lame", "-b:a", bitrate, dst], check=True)
 
 
+def synthesize(texts, out_dir):
+    """Speak each text in one run of the piper program; returns the WAV paths in the same order."""
+    result = subprocess.run(
+        [PIPER, "-m", VOICE, "-d", out_dir, "--output-dir-naming", "timestamp"],
+        input="".join(text + "\n" for text in texts), text=True, capture_output=True,
+    )
+    if result.returncode:
+        raise SystemExit("piper failed:\n" + result.stderr)
+    # piper logs "Wrote <path>" once per input line, in order
+    prefix = "INFO:__main__:Wrote "
+    return [line[len(prefix):] for line in result.stderr.splitlines() if line.startswith(prefix)]
+
+
 def main():
     os.makedirs(os.path.join(WEB, "audio"), exist_ok=True)
     os.makedirs(os.path.join(WEB, "sfx"), exist_ok=True)
@@ -55,7 +67,6 @@ def main():
     for name in ("laser", "fail", "music_loop"):
         shutil.copyfile(os.path.join(ROOT, "sounds", name + ".wav"), os.path.join(WEB, "sfx", name + ".wav"))
 
-    voice = PiperVoice.load(VOICE)
     # Normal mode also speaks single letters and punctuation marks (spoken by name).
     punct = {"p_period": "period", "p_comma": "comma", "p_apostrophe": "apostrophe", "p_dash": "dash",
              "p_semicolon": "semicolon", "p_slash": "slash"}
@@ -63,15 +74,12 @@ def main():
     items += [(c, c) for c in "abcdefghijklmnopqrstuvwxyz"]
     items += list(punct.items())
     items += [(w, w) for ws in dictionary.values() for w in ws]
+    todo = [(name, text) for name, text in items
+            if name in PHRASES  # phrases may be reworded
+            or not os.path.exists(os.path.join(WEB, "audio", name + ".mp3"))]
     with tempfile.TemporaryDirectory() as tmp:
-        for name, text in items:
-            out = os.path.join(WEB, "audio", name + ".mp3")
-            if os.path.exists(out) and name not in PHRASES:  # phrases may be reworded
-                continue
-            wav_path = os.path.join(tmp, "t.wav")
-            with wave.open(wav_path, "wb") as wf:
-                voice.synthesize_wav(text, wf)
-            to_mp3(wav_path, out)
+        for (name, _), wav in zip(todo, synthesize([text for _, text in todo], tmp), strict=True):
+            to_mp3(wav, os.path.join(WEB, "audio", name + ".mp3"))
             print("made", name)
 
 
