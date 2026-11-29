@@ -3,7 +3,7 @@
 "use strict";
 
 const SCREEN_W = 900, MAIN_H = 700, KEYBOARD_H = 330;   // taller than the keys so the ghost hands' palms fit below
-const MUSIC_VOLUME = 0.28, SFX_VOLUME = 0.8;
+const MUSIC_VOLUME = 0.224, SFX_VOLUME = 0.64, SPEECH_VOLUME = 0.8;
 const TARGET = "#3ee253", TEXT = "#b4b4c8", LASER = "#ff3c3c", HUD = "#78dc8c", OVER = "#ff5050";
 const BLINK = "#ff2828", WHITE = "#ffffff", INERT_OUT = "#505064", INERT_LET = "#5f5f73";
 const BLINK_PERIOD_MS = 300, WRONG_FLASH = 0.25, SHAKE_PX = 8, SHAKE_HZ = 16;
@@ -101,7 +101,7 @@ function applyVolume() {
   if (!actx) return;
   musicGain.gain.value = muted ? 0 : MUSIC_VOLUME;
   sfxGain.gain.value = muted ? 0 : SFX_VOLUME;
-  speechGain.gain.value = muted ? 0 : 1;
+  speechGain.gain.value = muted ? 0 : SPEECH_VOLUME;
 }
 function toggleMute() {
   muted = !muted;
