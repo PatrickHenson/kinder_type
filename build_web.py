@@ -4,11 +4,11 @@ Build the browser version's generated assets into web/ (run with the project ven
 
     web/words.json     dictionary by length, extracted from game.py
     web/audio/*.mp3    one pre-synthesized speech clip per word (Piper, at build time)
-    web/audio/welcome.mp3
+    web/audio/welcome.mp3, lesson_complete.mp3
     web/sfx/*.wav      laser / fail / music loop, copied from sounds/
 
 Piper is only used here, offline; the shipped site contains just the audio.
-Requires ffmpeg on PATH. Existing clips are skipped, so reruns only add new words.
+Requires ffmpeg on PATH. Existing word clips are skipped, so reruns only add new words (phrases are always rebuilt).
 """
 import ast
 import json
@@ -23,7 +23,11 @@ from piper import PiperVoice
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(ROOT, "web")
 VOICE = os.path.join(ROOT, "voices", "en_US-amy-medium.onnx")
-WELCOME = "Welcome to Kinnder Type. Please select your difficulty mode by pressing one or two to start the game."
+# "Kinnder" is deliberate: it makes the voice pronounce "Kinder" correctly. Screens say "Kinder".
+PHRASES = {
+    "welcome": "Welcome to Kinnder Type. Who is playing?",
+    "lesson_complete": "Great job! Lesson complete.",
+}
 
 
 def load_dictionary():
@@ -53,15 +57,16 @@ def main():
 
     voice = PiperVoice.load(VOICE)
     # Normal mode also speaks single letters and punctuation marks (spoken by name).
-    punct = {"p_period": "period", "p_comma": "comma", "p_apostrophe": "apostrophe", "p_dash": "dash"}
-    items = [("welcome", WELCOME)]
+    punct = {"p_period": "period", "p_comma": "comma", "p_apostrophe": "apostrophe", "p_dash": "dash",
+             "p_semicolon": "semicolon", "p_slash": "slash"}
+    items = list(PHRASES.items())
     items += [(c, c) for c in "abcdefghijklmnopqrstuvwxyz"]
     items += list(punct.items())
     items += [(w, w) for ws in dictionary.values() for w in ws]
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in items:
             out = os.path.join(WEB, "audio", name + ".mp3")
-            if os.path.exists(out):
+            if os.path.exists(out) and name not in PHRASES:  # phrases may be reworded
                 continue
             wav_path = os.path.join(tmp, "t.wav")
             with wave.open(wav_path, "wb") as wf:

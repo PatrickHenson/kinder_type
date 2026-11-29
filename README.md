@@ -78,6 +78,20 @@ listed in `NOTICE`.
 
 ## Browser version
 
-`web/` is a static HTML5 port (play it at `http://games.home.arpa/kinder_type/` on the home lab).
-Generate its audio and word list with `.venv/bin/python build_web.py` (needs ffmpeg); the
+`web/` is the static HTML5 version (play it at `http://games.home.arpa/kinder_type/` on the home lab).
+
+| Menu key | Mode |
+|---|---|
+| `1` | **Learn to Type** — 30 kindergarten-paced lessons: home row, top row, bottom row. Each key pair is practised alone, then mixed with earlier keys. Any lesson can be picked (`web/lessons.js`). |
+| `2` | **Word Challenge** — the desktop version's Beginner Mode. |
+| `3` | **Challenge Mode** — the desktop version's Normal Mode (falling words). |
+
+Learn to Type and Word Challenge show ghost hands over the keyboard, highlighting which finger
+presses the next key (`web/hands.js`).
+
+Each player has their own lesson scores (including a half-finished lesson) and best scores,
+saved in the browser's `localStorage` (`web/storage.js`). Progress stays in that one browser on
+that one computer and address; clearing site data erases it.
+
+Generate the audio and word list with `.venv/bin/python build_web.py` (needs ffmpeg); the
 generated files are git-ignored. Deployment is handled by `home_lab/games/deploy.sh`.
